@@ -1,5 +1,5 @@
 {
-  "validation": "TimeSeriesSplit (5 folds)",
+  "validation": "TimeSeriesSplit (5 folds), development period only (before 2026-08-01)",
   "reference_baseline": "naive_persistence",
   "averages": {
     "naive_persistence": {
@@ -13,9 +13,9 @@
       "r2": 0.6213688940715828
     },
     "random_forest_pm25_only": {
-      "rmse": 20.172979194035538,
+      "rmse": 20.172979194035534,
       "mae": 14.13482508816042,
-      "r2": 0.5912709405085493
+      "r2": 0.5912709405085494
     },
     "linear_regression_full": {
       "rmse": 19.302070890367055,
@@ -23,7 +23,7 @@
       "r2": 0.6410436694719877
     }
   },
-  "rf_mean_skill_vs_persistence": -0.258444239676097,
+  "rf_mean_skill_vs_persistence": -0.2584442396760969,
   "per_fold": [
     {
       "fold": 1,
@@ -51,7 +51,7 @@
       "full_features_r2": 0.7378699782813354,
       "persist_rmse": 25.91306587694451,
       "persist_r2": 0.642087377615556,
-      "rmse_pm25_only": 27.14569182538521,
+      "rmse_pm25_only": 27.145691825385214,
       "mae_pm25_only": 18.95681521827252,
       "r2_pm25_only": 0.6095014586453062,
       "rmse_linreg": 24.451988450521053,
@@ -67,7 +67,7 @@
     },
     {
       "fold": 3,
-      "full_features_rmse": 18.324762740103207,
+      "full_features_rmse": 18.324762740103203,
       "full_features_r2": 0.6999092692431423,
       "persist_rmse": 14.328561178309554,
       "persist_r2": 0.8169508087423618,
@@ -83,7 +83,7 @@
       "n_test": 1164,
       "rf_mae": 12.809016477270609,
       "persist_mae": 8.573078872892827,
-      "rf_skill_vs_persist": -0.2788976165899384
+      "rf_skill_vs_persist": -0.27889761658993795
     },
     {
       "fold": 4,
@@ -101,7 +101,7 @@
       "test_end": "2026-06-22 03:15:00",
       "n_train": 4658,
       "n_test": 1164,
-      "rf_mae": 10.227955248551957,
+      "rf_mae": 10.22795524855196,
       "persist_mae": 7.3122384355439785,
       "rf_skill_vs_persist": -0.41059567610035375
     },
@@ -111,9 +111,9 @@
       "full_features_r2": 0.09980147228682235,
       "persist_rmse": 7.4425297244353334,
       "persist_r2": 0.7547680406402425,
-      "rmse_pm25_only": 13.005300000055733,
+      "rmse_pm25_only": 13.005300000055732,
       "mae_pm25_only": 10.088003422032255,
-      "r2_pm25_only": 0.2496502529296729,
+      "r2_pm25_only": 0.24965025292967302,
       "rmse_linreg": 10.746792832785273,
       "mae_linreg": 8.015063150487068,
       "r2_linreg": 0.4876334782472945,

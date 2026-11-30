@@ -1,6 +1,8 @@
-# Air Quality Prediction using an End-to-End Data Pipeline and Explainable Machine Learning
+# Forecasting Hourly PM2.5 Changes in Kathmandu with Open Data
 
-Predicting PM2.5 for data-scarce Kathmandu, and using SHAP to explain what drives PM2.5 spikes (traffic, weather, seasonal burning) - not just forecasting the numbers.
+Explainable machine learning benchmarked against persistence: an end-to-end pipeline from OpenAQ and NASA POWER data to XGBoost forecasts and SHAP explanations.
+
+Forecasting hourly changes in PM2.5 in data-scarce Kathmandu, and using SHAP to show which factors (time of day, recent pollution, weather, season) the model associates with rises and falls, not just forecasting the numbers.
 
 ## Project Overview
 
@@ -8,7 +10,7 @@ This project builds a full pipeline: data ingestion → cleaning → feature eng
 
 ## Commit Convention
 
-This project follows [Conventional Commits]:
+This project follows [Conventional Commits](https://www.conventionalcommits.org/):
 
 | Prefix | Use for |
 |---|---|
@@ -92,10 +94,12 @@ air-quality-etl-ml-pipeline/
 │   ├── xgboost_delta_model.pkl
 │   ├── main_model_results.json
 │   ├── xgboost_tuned_final_{h}h.pkl      # h = 1, 3, 6, 12, 24
-│   ├── tuning_results_{h}h.json          # h = 1, 3, 6, 12, 24
-│   ├── cv_predictions_{h}h.csv           # h = 1, 3, 6, 12, 24
-│   ├── holdout_predictions_{h}h.csv      # h = 1, 3, 6, 12, 24
+│   ├── tuning_results_{h}h.json
+│   ├── cv_predictions_{h}h.csv
+│   ├── holdout_predictions_{h}h.csv
 │   ├── horizon_results.csv
+│   ├── diurnal_baseline_results.csv
+│   ├── untuned_holdout_results.csv
 │   ├── shap_values.npy
 │   ├── shap_feature_importance.csv
 │   └── shap_season_share.csv
@@ -109,7 +113,8 @@ air-quality-etl-ml-pipeline/
 │   ├── delta_target_test.ipynb     # 7. RF on the delta (change) target
 │   ├── main_model.ipynb            # 8. XGBoost delta + model x target ablation
 │   ├── hyperparameter_tuning.ipynb # 9. RandomizedSearchCV on XGBoost
-│   └── shap_analysis.ipynb         # 10. SHAP explainability
+│   ├── extra_baseline.ipynb        # 10. diurnal persistence + untuned hold-out check
+│   └── shap_analysis.ipynb         # 11. SHAP explainability
 ├── src/
 │   └── ingestion/
 │       ├── openaq_pipeline.py
@@ -234,8 +239,8 @@ Key observations:
 
 ## Validation Setup (baseline, delta target and main model notebooks)
 
-- TimeSeriesSplit with 5 folds (expanding window). Each fold trains on all earlier data and tests on the next ~1,390 rows, so the model never sees the future.
-- Test windows: Fold 1 Dec 24 - Jan 30, Fold 2 Jan 30 - Apr 4, Fold 3 Apr 4 - Jun 6, Fold 4 Jun 6 - Jul 30, Fold 5 Jul 30 - Sep 3.
+- TimeSeriesSplit with 5 folds (expanding window) on the development period only (before 2026-08-01). Each fold trains on all earlier data and tests on the next ~1,164 rows, so the model never sees the future.
+- Test windows: Fold 1 Dec 19 - Jan 14, Fold 2 Jan 14 - Mar 20, Fold 3 Mar 20 - Apr 14, Fold 4 Apr 14 - Jun 22, Fold 5 Jun 22 - Jul 31.
 - Metrics: RMSE, MAE, R² on absolute next-hour PM2.5, averaged across folds.
 - The tuning notebook uses its own folds on the development period (before 2026-08-01) plus a hold-out; see Hyperparameter Tuning.
 - Reference baseline: naive persistence (prediction = current PM2.5). Skill = 1 - RMSE_model / RMSE_persistence; above 0 means the model beats persistence.
@@ -246,12 +251,12 @@ Compares four approaches on the same folds, all predicting absolute next-hour PM
 
 | Model | RMSE | MAE | R² |
 |---|---|---|---|
-| Naive persistence | 14.51 | 9.40 | 0.726 |
-| Random Forest (full features) | 16.41 | 10.73 | 0.675 |
-| Random Forest (pm25 only) | 18.02 | - | 0.567 |
-| Linear Regression (full features) | 19.82 | - | 0.524 |
+| Naive persistence | 16.69 | 10.87 | 0.746 |
+| Random Forest (full features) | 18.30 | 12.57 | 0.621 |
+| Random Forest (pm25 only) | 20.17 | 14.13 | 0.591 |
+| Linear Regression (full features) | 19.30 | 13.86 | 0.641 |
 
-None of the models beat persistence (RF: -17.4% RMSE vs persistence). This motivated reframing the target.
+None of the models beat persistence (RF: -25.8% mean skill vs persistence). This motivated reframing the target.
 
 Output: models/baseline_results.json
 
@@ -262,25 +267,27 @@ Output: models/baseline_results.json
 3. Reconstructs the absolute prediction as current pm25 + predicted delta and scores it against the true next-hour value.
 4. Compares against persistence on the same folds and plots feature importances for the delta model.
 
-Result: Delta RF RMSE 15.65, R² 0.677. Improves on the absolute RF (16.41) but still -7.9% vs persistence.
+Result: Delta RF RMSE 16.73, R² 0.709. Improves on the absolute RF (18.30) but still -0.2% vs persistence.
 
 ## Main Model (notebooks/main_model.ipynb)
 
 1. Trains XGBoost on the delta target (n_estimators=100, learning_rate=0.05, max_depth=3). XGBoost handles NaNs natively, no imputation.
-2. Runs an ablation of model (RF vs XGBoost) x target (absolute vs delta) + persistence, with the same training rows and the same scoring rows for every approach.
+2. Runs an ablation of model (RF, XGBoost, Linear Regression) x target (absolute vs delta) + persistence, with the same training rows and the same scoring rows for every approach.
 3. Plots RMSE per fold, predicted vs actual, and feature importances.
 
 Ablation results:
 
 | Model | RMSE | MAE | R² | Mean skill | Folds beating persistence |
 |---|---|---|---|---|---|
-| XGBoost (delta) | 13.62 | 8.58 | 0.770 | +0.027 | 4/5 |
-| XGBoost (absolute) | 16.18 | 11.08 | 0.635 | -0.206 | 3/5 |
-| Random Forest (delta) | 15.65 | 10.73 | 0.677 | -0.161 | 2/5 |
-| Random Forest (absolute) | 16.20 | 10.65 | 0.688 | -0.146 | 2/5 |
-| Naive persistence | 14.51 | 9.40 | 0.726 | 0 | - |
+| XGBoost (delta) | 14.89 | 9.49 | 0.805 | +0.060 | 4/5 |
+| XGBoost (absolute) | 17.71 | 12.14 | 0.623 | -0.225 | 2/5 |
+| Random Forest (delta) | 16.73 | 11.51 | 0.709 | -0.126 | 2/5 |
+| Random Forest (absolute) | 17.89 | 12.36 | 0.655 | -0.213 | 2/5 |
+| Linear Regression (delta) | 18.81 | 13.59 | 0.660 | -0.186 | 1/5 |
+| Linear Regression (absolute) | 18.81 | 13.59 | 0.660 | -0.186 | 1/5 |
+| Naive persistence | 16.69 | 10.87 | 0.746 | 0 | - |
 
-XGBoost on the delta target is the only approach that beats persistence on average (+6.2% RMSE). The delta target lowers XGBoost RMSE by 15.8% vs the absolute target. Fold 3 (Apr-Jun) is the hardest; every model loses to persistence there.
+XGBoost on the delta target is the only approach that beats persistence on average (+10.8% RMSE). The delta target lowers XGBoost RMSE by 15.9% vs the absolute target. Linear Regression gives identical results on both targets because current PM2.5 is one of its features, and it still loses to persistence.
 
 Output: models/xgboost_delta_model.pkl, models/main_model_results.json
 
@@ -315,9 +322,38 @@ Results by forecast horizon (models/horizon_results.csv):
 | 12 h | 27.07 | 35.01 | +22.7% | 12.14 | 12.53 | +3.1% |
 | 24 h | 28.06 | 30.46 | +7.9% | 11.31 | 11.06 | -2.3% |
 
-Model error grows steadily with the horizon, but persistence error peaks at 6 h and falls at 12-24 h because of the daily cycle, so skill peaks at about 6 h. The model adds real value up to about 6-12 h ahead.
+Model error grows steadily with the horizon, but persistence error peaks at 6 h and falls at 12-24 h because of the daily cycle, so skill peaks at about 6 h. The model adds real value up to about 6 h ahead (see Extra Baselines).
 
 Output: models/xgboost_tuned_final_{h}h.pkl, models/tuning_results_{h}h.json, models/cv_predictions_{h}h.csv, models/holdout_predictions_{h}h.csv, models/horizon_results.csv
+
+## Extra Baselines (notebooks/extra_baseline.ipynb)
+
+Uses the saved CV and hold-out predictions; nothing is re-tuned.
+
+1. Diurnal persistence: predicts PM2.5 at t+h with the value 24 hours before the target, y(t+h-24). Rows without that value are dropped, so CV numbers differ slightly from the main table.
+2. Untuned XGBoost (100/0.05/3) trained on the development period and scored once on the hold-out, next to the tuned model.
+
+| Horizon | CV model | CV persistence | CV diurnal | Hold-out model | Hold-out persistence | Hold-out diurnal |
+|---|---|---|---|---|---|---|
+| 1 h | 14.78 | 17.00 | 31.06 | 6.57 | 7.05 | 11.03 |
+| 3 h | 22.18 | 31.64 | 30.97 | 9.51 | 11.94 | 11.02 |
+| 6 h | 25.32 | 41.87 | 30.84 | 9.73 | 14.96 | 10.99 |
+| 12 h | 27.31 | 35.37 | 30.58 | 12.14 | 12.53 | 11.03 |
+| 24 h | 28.06 | 30.46 | 30.46 | 11.32 | 11.06 | 11.06 |
+
+The model beats both baselines at every horizon in CV, and at 1-6 h on the hold-out. On the hold-out, diurnal persistence wins at 12 h and both baselines win at 24 h.
+
+| Horizon | Untuned hold-out RMSE | Tuned hold-out RMSE | Persistence |
+|---|---|---|---|
+| 1 h | 6.54 | 6.56 | 7.05 |
+| 3 h | 9.90 | 9.53 | 12.01 |
+| 6 h | 10.55 | 9.76 | 15.02 |
+| 12 h | 11.85 | 12.14 | 12.53 |
+| 24 h | 10.75 | 11.31 | 11.06 |
+
+The CV gain from tuning does not carry over consistently: tuning helps at 3-6 h, is equal at 1 h and is worse at 12-24 h.
+
+Output: models/diurnal_baseline_results.csv, models/untuned_holdout_results.csv
 
 ## SHAP Explainability (notebooks/shap_analysis.ipynb)
 
